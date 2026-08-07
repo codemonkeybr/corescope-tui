@@ -122,8 +122,6 @@ Copy the resulting binary to the target machine with `scp` and run it directly �
 
 Every live packet pulses the observer station that received it. When CoreScope can resolve the packet's actual route — either because it's an `ADVERT` packet (which carries the sending node's own pubkey and exact position directly) or because the server's own hop-disambiguation already resolved the path's hash-prefixed hops to full pubkeys (`resolved_path`) — a marker travels the real route across the map instead of just pulsing in place.
 
-The route itself is colored with a green→orange gradient along the hop sequence (first hop green, last hop orange), matching how CoreScope's own web frontend colors routes (`route-render.js`'s `seqColor`) — it makes hop order readable at a glance and, as a side effect, makes multiple simultaneous animations visually distinguishable from each other rather than all looking identical.
-
 ## Map orientation
 
 The map has no tile/image backend, but it's not just dots in blank space either:

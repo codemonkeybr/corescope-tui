@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"github.com/charmbracelet/lipgloss"
-	"github.com/lucasb-eyer/go-colorful"
 	"github.com/tesso/corescope-tui/internal/client"
 	"github.com/tesso/corescope-tui/internal/store"
 )
@@ -80,18 +79,6 @@ func (m *mapModel) AnimatePacket(p client.Packet, st *store.State) {
 	m.addAnim(mapAnim{start: time.Now(), waypoints: waypoints})
 }
 
-// hopGradientColor mirrors CoreScope's own route-render.js: a green→orange
-// gradient along a route's hop sequence (t=0 at the start, t=1 at the end),
-// "a redundant carrier alongside the sequence-number badge, so colorblind /
-// forced-colors users still read the order" from position alone. We don't
-// have a badge equivalent in the terminal, but the gradient itself already
-// makes concurrent animations visually distinguishable from each other,
-// which flat single-color rays didn't.
-func hopGradientColor(t float64) lipgloss.Color {
-	hue := 152 - 134*t
-	return lipgloss.Color(colorful.Hsl(hue, 0.75, 0.55).Hex())
-}
-
 // drawAnims overlays active animations onto an already-plotted node grid,
 // leaving node glyphs untouched (a ray never overwrites a cell that isn't
 // blank) so it reads as motion passing between nodes rather than replacing
@@ -99,6 +86,7 @@ func hopGradientColor(t float64) lipgloss.Color {
 func (m mapModel) drawAnims(grid [][]rune, styleGrid [][]lipgloss.Style) {
 	now := time.Now()
 	brightStyle := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("15"))
+	dimStyle := lipgloss.NewStyle().Foreground(colorMuted)
 
 	for _, a := range m.anims {
 		elapsed := now.Sub(a.start)
@@ -118,19 +106,14 @@ func (m mapModel) drawAnims(grid [][]rune, styleGrid [][]lipgloss.Style) {
 		if !anyOnScreen || len(pts) == 0 {
 			continue
 		}
-		last := len(pts) - 1
-		for i, pt := range pts {
+		for _, pt := range pts {
 			if m.inBounds(pt[0], pt[1]) && grid[pt[1]][pt[0]] == ' ' {
-				t := 0.0
-				if last > 0 {
-					t = float64(i) / float64(last)
-				}
 				grid[pt[1]][pt[0]] = '·'
-				styleGrid[pt[1]][pt[0]] = lipgloss.NewStyle().Foreground(hopGradientColor(t))
+				styleGrid[pt[1]][pt[0]] = dimStyle
 			}
 		}
 		progress := float64(elapsed) / float64(animDuration)
-		idx := int(progress * float64(last))
+		idx := int(progress * float64(len(pts)-1))
 		if idx >= 0 && idx < len(pts) && m.inBounds(pts[idx][0], pts[idx][1]) {
 			grid[pts[idx][1]][pts[idx][0]] = '✦'
 			styleGrid[pts[idx][1]][pts[idx][0]] = brightStyle
