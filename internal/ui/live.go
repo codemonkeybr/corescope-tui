@@ -56,7 +56,7 @@ func (m *liveModel) Refresh(s *store.State) {
 
 func formatPacketLine(p client.Packet) string {
 	ts := p.FirstSeen.Format("15:04:05")
-	obs := p.ObserverName
+	obs := safeName(p.ObserverName)
 	if obs == "" {
 		obs = p.ObserverID
 	}

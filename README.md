@@ -10,7 +10,7 @@ Built with resource-constrained handhelds (e.g. the ClockworkPi uConsole) in min
 - **Live packet animation** — a travelling marker follows each packet's actual multi-hop route in real time, using CoreScope's own hop resolution (`resolved_path`); anything without a resolvable hop just pulses at the receiving station
 - **Fly-to search** — jump the map to a named location by IATA airport code
 - **Node picker** — cycle through the nodes currently on screen to see name, role, pubkey, and last-seen
-- **Node / observer tables** — sortable, filterable by role
+- **Node / observer tables** — sortable by any column (ascending or descending), filterable by role (nodes) or region (observers)
 - **Live packet feed** — scrolling real-time feed with decoded payload type, route type, signal strength
 - **RF / topology analytics** — histogram and summary views, loaded on demand so a busy instance's multi-MB analytics payloads aren't polled in the background
 
@@ -113,7 +113,13 @@ Copy the resulting binary to the target machine with `scp` and run it directly �
 - `o` — toggle dual-observer view: some hardware is both a mesh node (repeater/companion/room) *and* an observer station — CoreScope's own web UI shows both facts at once (a small star overlay on the normal role icon), but a terminal cell can't overlay two glyphs, so this toggles between showing such a node by its primary role or by the observer glyph/color instead
 
 **Nodes tab**
-- `f` — cycle role filter
+- `f` — cycle role filter (all / repeater / companion / room / sensor / observer)
+- `s` / `S` — cycle sort column (Last Seen / First Seen / Adverts / Name / Role) / toggle ascending-descending
+- `↑` / `↓` — select a row
+
+**Observers tab**
+- `f` — cycle region filter (all + whatever IATA codes are actually present in the current data)
+- `s` / `S` — cycle sort column (Packets / Last Seen / Name / IATA) / toggle ascending-descending
 - `↑` / `↓` — select a row
 
 **Analytics tab**

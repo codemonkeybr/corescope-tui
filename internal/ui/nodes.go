@@ -2,7 +2,7 @@ package ui
 
 import (
 	"fmt"
-	"sort"
+	"strings"
 	"time"
 
 	"github.com/charmbracelet/bubbles/table"
@@ -14,10 +14,32 @@ import (
 
 var roleFilters = []string{"all", "repeater", "companion", "room", "sensor", "observer"}
 
+func nodeSortSpecs() []sortSpec[client.Node] {
+	return []sortSpec[client.Node]{
+		{label: "Last Seen", defaultDesc: true, less: func(a, b client.Node) bool {
+			return a.LastSeen.Time.Before(b.LastSeen.Time)
+		}},
+		{label: "First Seen", defaultDesc: true, less: func(a, b client.Node) bool {
+			return a.FirstSeen.Time.Before(b.FirstSeen.Time)
+		}},
+		{label: "Adverts", defaultDesc: true, less: func(a, b client.Node) bool {
+			return a.AdvertCount < b.AdvertCount
+		}},
+		{label: "Name", less: func(a, b client.Node) bool {
+			return strings.ToLower(a.Name) < strings.ToLower(b.Name)
+		}},
+		{label: "Role", less: func(a, b client.Node) bool {
+			return a.Role < b.Role
+		}},
+	}
+}
+
 type nodesModel struct {
 	tbl        table.Model
+	allNodes   []client.Node // full set from the last Refresh, before filter/sort
 	nodes      []client.Node // rows currently backing the table, same order
 	roleFilter int
+	sortBy     sortState[client.Node]
 }
 
 func newNodesModel() nodesModel {
@@ -32,7 +54,7 @@ func newNodesModel() nodesModel {
 		table.WithColumns(cols),
 		table.WithFocused(true),
 	)
-	return nodesModel{tbl: t}
+	return nodesModel{tbl: t, sortBy: newSortState(nodeSortSpecs())}
 }
 
 func (m *nodesModel) SetSize(w, h int) {
@@ -41,21 +63,29 @@ func (m *nodesModel) SetSize(w, h int) {
 }
 
 func (m *nodesModel) Refresh(s *store.State) {
-	all := s.Nodes()
-	sort.Slice(all, func(i, j int) bool { return all[i].LastSeen.After(all[j].LastSeen.Time) })
+	m.allNodes = s.Nodes()
+	m.applyFilterSort()
+}
 
+// applyFilterSort rebuilds the visible rows from the already-cached
+// allNodes using the current filter/sort settings — called both when fresh
+// data arrives (Refresh) and immediately on every filter/sort keypress
+// (Update), so toggling f/s/S doesn't wait for the next REST poll (up to
+// 30s later) to take visible effect.
+func (m *nodesModel) applyFilterSort() {
 	filter := roleFilters[m.roleFilter]
-	filtered := all[:0:0]
-	for _, n := range all {
+	filtered := m.allNodes[:0:0]
+	for _, n := range m.allNodes {
 		if filter == "all" || n.Role == filter {
 			filtered = append(filtered, n)
 		}
 	}
+	m.sortBy.Sort(filtered)
 	m.nodes = filtered
 
 	rows := make([]table.Row, 0, len(filtered))
 	for _, n := range filtered {
-		name := n.Name
+		name := safeName(n.Name)
 		if name == "" {
 			name = "(unnamed)"
 		}
@@ -73,8 +103,18 @@ func (m *nodesModel) Refresh(s *store.State) {
 func (m nodesModel) Update(msg tea.Msg) (nodesModel, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.KeyMsg:
-		if msg.String() == "f" {
+		switch msg.String() {
+		case "f":
 			m.roleFilter = (m.roleFilter + 1) % len(roleFilters)
+			m.applyFilterSort()
+			return m, nil
+		case "s":
+			m.sortBy.Cycle()
+			m.applyFilterSort()
+			return m, nil
+		case "S":
+			m.sortBy.ToggleDirection()
+			m.applyFilterSort()
 			return m, nil
 		}
 	}
@@ -84,7 +124,7 @@ func (m nodesModel) Update(msg tea.Msg) (nodesModel, tea.Cmd) {
 }
 
 func (m nodesModel) View() string {
-	hint := helpStyle.Render(fmt.Sprintf("filter: %s  [f to cycle, ↑/↓ to select]", roleFilters[m.roleFilter]))
+	hint := helpStyle.Render(fmt.Sprintf("filter: %s  sort: %s  [f filter, s/S sort, ↑/↓ select]", roleFilters[m.roleFilter], m.sortBy.Label()))
 	detail := ""
 	if idx := m.tbl.Cursor(); idx >= 0 && idx < len(m.nodes) {
 		n := m.nodes[idx]

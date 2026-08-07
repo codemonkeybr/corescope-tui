@@ -347,7 +347,7 @@ func (m mapModel) renderMap(s *store.State) string {
 }
 
 func selectedNodeDetail(n client.Node) string {
-	name := n.Name
+	name := safeName(n.Name)
 	if name == "" {
 		name = "(unnamed)"
 	}
