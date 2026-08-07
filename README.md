@@ -125,8 +125,7 @@ Every live packet pulses the observer station that received it. When CoreScope c
 
 The map has no tile/image backend, but it's not just dots in blank space either:
 
-- **Coastlines and country/state borders** render as a faint background layer, using an embedded low-resolution (110m) public-domain Natural Earth dataset — no network fetch, no runtime parsing, compiled directly into the binary.
-- **Stale nodes dim** — a node not heard from in the last 30 minutes renders in a muted tone instead of its normal role color, so "active mesh right now" is visually distinct from "known but quiet."
+- **Coastlines and country/state borders** render as a faint background layer, using embedded public-domain Natural Earth data — no network fetch, no runtime parsing, compiled directly into the binary. Country borders and coastlines are worldwide; state/province-level borders currently cover the US and Canada (Natural Earth's smallest-scale admin-1 dataset only has full-world coverage for a handful of large countries — easy to extend to others later if useful).
 - **The legend shows the current view's center and approximate width** (`center: 47.68,-64.04 ~7628km`), for absolute orientation independent of whatever nodes happen to be on screen.
 
 ## Project structure

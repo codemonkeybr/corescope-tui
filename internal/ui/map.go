@@ -19,15 +19,7 @@ const (
 	flyToSpanLat  = 6.0 // degrees of latitude shown after jumping to a location
 	maxSearchRows = 12
 	selectedGlyph = "◉"
-	// mapStaleAfter is how long since a node's last advert before its map
-	// marker dims, distinguishing "active mesh right now" from "known but
-	// quiet" at a glance.
-	mapStaleAfter = 30 * time.Minute
 )
-
-func isStale(t time.Time) bool {
-	return !t.IsZero() && time.Since(t) > mapStaleAfter
-}
 
 type mapModel struct {
 	width, height int
@@ -277,8 +269,6 @@ func (m mapModel) renderMap(s *store.State) string {
 			selected = &m.nodes[i]
 		case s.IsActive(n.PublicKey, flashWindow) || s.IsActive(n.ObserverID, flashWindow):
 			style = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("15"))
-		case isStale(n.LastSeen.Time):
-			style = lipgloss.NewStyle().Foreground(colorStale)
 		default:
 			style = lipgloss.NewStyle().Foreground(roleColor(n.Role))
 		}
