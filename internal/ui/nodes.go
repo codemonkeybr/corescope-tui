@@ -1,0 +1,112 @@
+package ui
+
+import (
+	"fmt"
+	"sort"
+	"time"
+
+	"github.com/charmbracelet/bubbles/table"
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/tesso/corescope-tui/internal/client"
+	"github.com/tesso/corescope-tui/internal/store"
+)
+
+var roleFilters = []string{"all", "repeater", "companion", "room", "sensor", "observer"}
+
+type nodesModel struct {
+	tbl        table.Model
+	nodes      []client.Node // rows currently backing the table, same order
+	roleFilter int
+}
+
+func newNodesModel() nodesModel {
+	cols := []table.Column{
+		{Title: "Role", Width: 10},
+		{Title: "Name", Width: 24},
+		{Title: "Pubkey", Width: 14},
+		{Title: "Last Seen", Width: 12},
+		{Title: "Adverts", Width: 8},
+	}
+	t := table.New(
+		table.WithColumns(cols),
+		table.WithFocused(true),
+	)
+	return nodesModel{tbl: t}
+}
+
+func (m *nodesModel) SetSize(w, h int) {
+	m.tbl.SetWidth(w)
+	m.tbl.SetHeight(h - 1) // reserve a line for the filter/help hint
+}
+
+func (m *nodesModel) Refresh(s *store.State) {
+	all := s.Nodes()
+	sort.Slice(all, func(i, j int) bool { return all[i].LastSeen.After(all[j].LastSeen.Time) })
+
+	filter := roleFilters[m.roleFilter]
+	filtered := all[:0:0]
+	for _, n := range all {
+		if filter == "all" || n.Role == filter {
+			filtered = append(filtered, n)
+		}
+	}
+	m.nodes = filtered
+
+	rows := make([]table.Row, 0, len(filtered))
+	for _, n := range filtered {
+		name := n.Name
+		if name == "" {
+			name = "(unnamed)"
+		}
+		rows = append(rows, table.Row{
+			roleGlyph(n.Role) + " " + n.Role,
+			name,
+			shortHash(n.PublicKey),
+			relTime(n.LastSeen.Time),
+			fmt.Sprint(n.AdvertCount),
+		})
+	}
+	m.tbl.SetRows(rows)
+}
+
+func (m nodesModel) Update(msg tea.Msg) (nodesModel, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.KeyMsg:
+		if msg.String() == "f" {
+			m.roleFilter = (m.roleFilter + 1) % len(roleFilters)
+			return m, nil
+		}
+	}
+	var cmd tea.Cmd
+	m.tbl, cmd = m.tbl.Update(msg)
+	return m, cmd
+}
+
+func (m nodesModel) View() string {
+	hint := helpStyle.Render(fmt.Sprintf("filter: %s  [f to cycle, ↑/↓ to select]", roleFilters[m.roleFilter]))
+	detail := ""
+	if idx := m.tbl.Cursor(); idx >= 0 && idx < len(m.nodes) {
+		n := m.nodes[idx]
+		detail = "  " + lipgloss.NewStyle().Foreground(colorMuted).Render(
+			fmt.Sprintf("pubkey=%s observer=%s first_seen=%s", n.PublicKey, n.ObserverID, relTime(n.FirstSeen.Time)))
+	}
+	return m.tbl.View() + "\n" + hint + detail
+}
+
+func relTime(t time.Time) string {
+	if t.IsZero() {
+		return "-"
+	}
+	d := time.Since(t)
+	switch {
+	case d < time.Minute:
+		return fmt.Sprintf("%ds ago", int(d.Seconds()))
+	case d < time.Hour:
+		return fmt.Sprintf("%dm ago", int(d.Minutes()))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%dh ago", int(d.Hours()))
+	default:
+		return fmt.Sprintf("%dd ago", int(d.Hours()/24))
+	}
+}
