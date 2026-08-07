@@ -37,7 +37,13 @@ Check what you have first:
 go version
 ```
 
-If it's missing or older than 1.24 (common — Debian/Ubuntu's package repos often ship an older Go), install it from [go.dev](https://go.dev/dl/) directly. On a uConsole (ARM64):
+The easiest way, if your distro's repos are recent enough:
+
+```sh
+sudo apt install golang-go
+```
+
+If that installs a version older than 1.24 (common on Debian/Ubuntu, whose repos often lag behind upstream Go releases), install it from [go.dev](https://go.dev/dl/) directly instead. On a uConsole or Raspberry Pi (ARM64):
 
 ```sh
 curl -LO https://go.dev/dl/go1.24.2.linux-arm64.tar.gz
