@@ -15,6 +15,7 @@ var (
 	colorSensor    = lipgloss.Color("214") // orange
 	colorObserver  = lipgloss.Color("226") // yellow star
 	colorUnknown   = lipgloss.Color("244")
+	colorCoastline = lipgloss.Color("238") // dim background layer, deliberately fainter than colorMuted
 
 	tabActiveStyle = lipgloss.NewStyle().
 			Bold(true).

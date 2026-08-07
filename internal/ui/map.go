@@ -246,6 +246,8 @@ func (m mapModel) renderMap(s *store.State) string {
 		}
 	}
 
+	m.drawCoastlines(grid, styleGrid)
+
 	var selected *client.Node
 	plotted := 0
 	for i, n := range m.nodes {
