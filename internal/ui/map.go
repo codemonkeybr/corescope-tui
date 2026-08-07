@@ -19,6 +19,13 @@ const (
 	flyToSpanLat  = 6.0 // degrees of latitude shown after jumping to a location
 	maxSearchRows = 12
 	selectedGlyph = "◉"
+	// fineZoomFactor is a much smaller step than the regular +/- zoom
+	// (which changes span by 30-40%), for fine-tuning zoom level the same
+	// way Shift+arrows fine-tune position. Terminals can't distinguish
+	// Shift++/Shift+- from plain +/- (unlike arrow keys, which have a real
+	// modifier protocol — Shift+- just sends "_", already bound to zoom
+	// out), so this uses dedicated [ ] keys instead.
+	fineZoomFactor = 0.9
 )
 
 type mapModel struct {
@@ -38,6 +45,15 @@ type mapModel struct {
 	searchSel     int
 
 	anims []mapAnim
+
+	// showDualObserver, when true, displays a node that's also an observer
+	// station (dual-purpose hardware — see store.State.IsAlsoObserver) with
+	// the observer glyph/color instead of its primary role's. Off by
+	// default since CoreScope's own web UI shows both facts at once (a
+	// small star overlay atop the normal role icon) rather than replacing
+	// one with the other — our single-character-per-cell grid can't overlay
+	// two glyphs, so this is a toggle instead.
+	showDualObserver bool
 }
 
 func newMapModel() mapModel {
@@ -196,6 +212,10 @@ func (m mapModel) Update(msg tea.Msg) (mapModel, tea.Cmd) {
 			m.proj = m.proj.Zoom(0.7)
 		case "-", "_":
 			m.proj = m.proj.Zoom(1.4)
+		case "[":
+			m.proj = m.proj.Zoom(1 / fineZoomFactor)
+		case "]":
+			m.proj = m.proj.Zoom(fineZoomFactor)
 		case "left", "h":
 			m.proj = m.proj.Pan(0, -0.2)
 		case "right", "l":
@@ -220,6 +240,8 @@ func (m mapModel) Update(msg tea.Msg) (mapModel, tea.Cmd) {
 			m.cycleSelection(-1)
 		case "g":
 			m.startSearch()
+		case "o":
+			m.showDualObserver = !m.showDualObserver
 		}
 	}
 	return m, nil
@@ -246,6 +268,9 @@ func (m mapModel) renderMap(s *store.State) string {
 		}
 	}
 
+	m.drawCoastlines(grid, styleGrid)
+	m.drawBorders(grid, styleGrid)
+
 	var selected *client.Node
 	plotted := 0
 	for i, n := range m.nodes {
@@ -257,14 +282,27 @@ func (m mapModel) renderMap(s *store.State) string {
 			continue
 		}
 		plotted++
-		glyph := []rune(roleGlyph(n.Role))[0]
-		style := lipgloss.NewStyle().Foreground(roleColor(n.Role))
-		if n.PublicKey == m.selectedPubkey {
+		// CoreScope's own web UI shows dual-purpose hardware (e.g. a
+		// repeater that's also an observer station) as its normal role icon
+		// with a small star overlay — both facts at once. A single
+		// character cell can't overlay two glyphs, so showDualObserver
+		// instead substitutes the observer glyph/color entirely, gated
+		// behind the "o" toggle rather than always replacing the role.
+		effectiveRole := n.Role
+		if m.showDualObserver && s.IsAlsoObserver(n.PublicKey) {
+			effectiveRole = "observer"
+		}
+		glyph := []rune(roleGlyph(effectiveRole))[0]
+		var style lipgloss.Style
+		switch {
+		case n.PublicKey == m.selectedPubkey:
 			glyph = []rune(selectedGlyph)[0]
-			style = style.Bold(true).Foreground(lipgloss.Color("15"))
+			style = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("15"))
 			selected = &m.nodes[i]
-		} else if s.IsActive(n.PublicKey, flashWindow) || s.IsActive(n.ObserverID, flashWindow) {
-			style = style.Bold(true).Foreground(lipgloss.Color("15"))
+		case s.IsActive(n.PublicKey, flashWindow) || s.IsActive(n.ObserverID, flashWindow):
+			style = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("15"))
+		default:
+			style = lipgloss.NewStyle().Foreground(roleColor(effectiveRole))
 		}
 		grid[row][col] = glyph
 		styleGrid[row][col] = style
@@ -284,14 +322,21 @@ func (m mapModel) renderMap(s *store.State) string {
 		}
 		b.WriteRune('\n')
 	}
+	const kmPerDegreeLat = 111.0 // rough conversion for a human-readable view-width readout
+	dualObserverHint := "o dual-observer view: off"
+	if m.showDualObserver {
+		dualObserverHint = lipgloss.NewStyle().Bold(true).Render("o dual-observer view: on")
+	}
 	legend := fmt.Sprintf(
-		"%s repeater  %s companion  %s room  %s sensor  %s observer   shown: %d   [+/- zoom, arrows pan, shift+arrows nudge, tab select, g fly-to, 0 reset]",
+		"%s repeater  %s companion  %s room  %s sensor  %s observer   shown: %d   center: %.2f,%.2f ~%.0fkm   %s   [+/- zoom, [ ] fine zoom, arrows pan, shift+arrows nudge, tab select, g fly-to, 0 reset]",
 		lipgloss.NewStyle().Foreground(colorRepeater).Render(roleGlyph("repeater")),
 		lipgloss.NewStyle().Foreground(colorCompanion).Render(roleGlyph("companion")),
 		lipgloss.NewStyle().Foreground(colorRoom).Render(roleGlyph("room")),
 		lipgloss.NewStyle().Foreground(colorSensor).Render(roleGlyph("sensor")),
 		lipgloss.NewStyle().Foreground(colorObserver).Render(roleGlyph("observer")),
 		plotted,
+		m.proj.CenterLat, m.proj.CenterLon, m.proj.SpanLat*kmPerDegreeLat,
+		dualObserverHint,
 	)
 	b.WriteString(helpStyle.Render(legend))
 	if selected != nil {

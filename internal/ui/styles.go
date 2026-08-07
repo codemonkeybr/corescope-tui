@@ -15,6 +15,12 @@ var (
 	colorSensor    = lipgloss.Color("214") // orange
 	colorObserver  = lipgloss.Color("226") // yellow star
 	colorUnknown   = lipgloss.Color("244")
+	// colorCoastline was originally 238 (only 3 steps up from colorBg=235 on
+	// the xterm grayscale ramp) to read as a subtle background layer, but
+	// that's too low-contrast on real terminals — effectively invisible.
+	// 244 matches colorMuted, already proven visible (used for help text),
+	// while still reading as dim relative to the saturated node/UI colors.
+	colorCoastline = lipgloss.Color("244")
 
 	tabActiveStyle = lipgloss.NewStyle().
 			Bold(true).

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"strings"
 	"sync"
 	"time"
 
@@ -15,16 +16,26 @@ type State struct {
 	mu        sync.RWMutex
 	nodes     map[string]client.Node
 	observers map[string]client.Observer
-	packets   *RingBuffer[client.Packet]
-	active    map[string]time.Time // node pubkey -> last time it appeared in a live packet
+	// observerIDsLower supports IsAlsoObserver's dual-purpose-hardware
+	// check: CoreScope's own frontend links a node to an observer by
+	// comparing node.public_key to observer.id case-insensitively (nodes
+	// use lowercase hex, observer IDs are uppercase in practice), so a
+	// plain map[string]client.Observer keyed by the as-received ID isn't
+	// enough — this keeps a separate lowercased index for that comparison
+	// without disturbing Observer()'s existing exact-case lookup (used for
+	// packet.ObserverID, which already matches Observer.ID's case as-is).
+	observerIDsLower map[string]struct{}
+	packets          *RingBuffer[client.Packet]
+	active           map[string]time.Time // node pubkey -> last time it appeared in a live packet
 }
 
 func NewState(packetCap int) *State {
 	return &State{
-		nodes:     make(map[string]client.Node),
-		observers: make(map[string]client.Observer),
-		packets:   NewRingBuffer[client.Packet](packetCap),
-		active:    make(map[string]time.Time),
+		nodes:            make(map[string]client.Node),
+		observers:        make(map[string]client.Observer),
+		observerIDsLower: make(map[string]struct{}),
+		packets:          NewRingBuffer[client.Packet](packetCap),
+		active:           make(map[string]time.Time),
 	}
 }
 
@@ -42,10 +53,13 @@ func (s *State) SetObservers(obs []client.Observer) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	m := make(map[string]client.Observer, len(obs))
+	lower := make(map[string]struct{}, len(obs))
 	for _, o := range obs {
 		m[o.ID] = o
+		lower[strings.ToLower(o.ID)] = struct{}{}
 	}
 	s.observers = m
+	s.observerIDsLower = lower
 }
 
 func (s *State) Nodes() []client.Node {
@@ -84,6 +98,20 @@ func (s *State) Observer(id string) (client.Observer, bool) {
 	defer s.mu.RUnlock()
 	o, ok := s.observers[id]
 	return o, ok
+}
+
+// IsAlsoObserver reports whether a node's public key also identifies an
+// observer station — CoreScope's own dual-purpose-hardware indicator (e.g.
+// a repeater that also hosts an observer), matching its frontend's
+// case-insensitive node.public_key == observer.id comparison.
+func (s *State) IsAlsoObserver(pubkey string) bool {
+	if pubkey == "" {
+		return false
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	_, ok := s.observerIDsLower[strings.ToLower(pubkey)]
+	return ok
 }
 
 // PushPacket records a live packet observation and marks its origin/observer

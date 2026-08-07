@@ -104,11 +104,13 @@ Copy the resulting binary to the target machine with `scp` and run it directly �
 
 **Map tab**
 - `+` / `-` — zoom in/out
+- `[` / `]` — fine zoom (a much smaller step, for tuning zoom level the same way `Shift`+arrows fine-tune position)
 - Arrow keys — pan (moves a fraction of the current view; bigger jumps the more zoomed out you are)
 - `Shift` + arrows — nudge by exactly one grid cell regardless of zoom, for fine-tuning a position once you've zoomed in
 - `Tab` / `Shift+Tab` — cycle through the nodes currently on screen; the selected one shows name/role/pubkey/last-seen below the map
 - `g` — open "fly to": type an IATA airport code (e.g. `SFO`), `↑`/`↓` to pick a match, `Enter` to jump, `Esc` to cancel
 - `0` — re-fit the view to all currently loaded nodes
+- `o` — toggle dual-observer view: some hardware is both a mesh node (repeater/companion/room) *and* an observer station — CoreScope's own web UI shows both facts at once (a small star overlay on the normal role icon), but a terminal cell can't overlay two glyphs, so this toggles between showing such a node by its primary role or by the observer glyph/color instead
 
 **Nodes tab**
 - `f` — cycle role filter
@@ -120,6 +122,15 @@ Copy the resulting binary to the target machine with `scp` and run it directly �
 ## How the live animation works
 
 Every live packet pulses the observer station that received it. When CoreScope can resolve the packet's actual route — either because it's an `ADVERT` packet (which carries the sending node's own pubkey and exact position directly) or because the server's own hop-disambiguation already resolved the path's hash-prefixed hops to full pubkeys (`resolved_path`) — a marker travels the real route across the map instead of just pulsing in place.
+
+The travelling marker is colored by payload type (ADVERT, TXT_MSG, REQ, GRP_TXT, ...), each given its own stable color spaced evenly around the hue wheel — so at a glance you can tell what *kind* of packet is moving, and simultaneous animations of different types are visually distinguishable from each other rather than all looking identical.
+
+## Map orientation
+
+The map has no tile/image backend, but it's not just dots in blank space either:
+
+- **Coastlines and country/state borders** render as a faint background layer, using embedded public-domain Natural Earth data — no network fetch, no runtime parsing, compiled directly into the binary. Country borders and coastlines are worldwide; state/province-level borders currently cover the US and Canada (Natural Earth's smallest-scale admin-1 dataset only has full-world coverage for a handful of large countries — easy to extend to others later if useful).
+- **The legend shows the current view's center and approximate width** (`center: 47.68,-64.04 ~7628km`), for absolute orientation independent of whatever nodes happen to be on screen.
 
 ## Project structure
 
