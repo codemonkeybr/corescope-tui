@@ -204,9 +204,9 @@ func (m mapModel) Update(msg tea.Msg) (mapModel, tea.Cmd) {
 		case "-", "_":
 			m.proj = m.proj.Zoom(1.4)
 		case "[":
-			m.proj = m.proj.Zoom(fineZoomFactor)
-		case "]":
 			m.proj = m.proj.Zoom(1 / fineZoomFactor)
+		case "]":
+			m.proj = m.proj.Zoom(fineZoomFactor)
 		case "left", "h":
 			m.proj = m.proj.Pan(0, -0.2)
 		case "right", "l":
