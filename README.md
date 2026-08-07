@@ -110,6 +110,7 @@ Copy the resulting binary to the target machine with `scp` and run it directly �
 - `Tab` / `Shift+Tab` — cycle through the nodes currently on screen; the selected one shows name/role/pubkey/last-seen below the map
 - `g` — open "fly to": type an IATA airport code (e.g. `SFO`), `↑`/`↓` to pick a match, `Enter` to jump, `Esc` to cancel
 - `0` — re-fit the view to all currently loaded nodes
+- `o` — toggle dual-observer view: some hardware is both a mesh node (repeater/companion/room) *and* an observer station — CoreScope's own web UI shows both facts at once (a small star overlay on the normal role icon), but a terminal cell can't overlay two glyphs, so this toggles between showing such a node by its primary role or by the observer glyph/color instead
 
 **Nodes tab**
 - `f` — cycle role filter
