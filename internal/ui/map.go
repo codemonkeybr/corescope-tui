@@ -19,6 +19,13 @@ const (
 	flyToSpanLat  = 6.0 // degrees of latitude shown after jumping to a location
 	maxSearchRows = 12
 	selectedGlyph = "◉"
+	// fineZoomFactor is a much smaller step than the regular +/- zoom
+	// (which changes span by 30-40%), for fine-tuning zoom level the same
+	// way Shift+arrows fine-tune position. Terminals can't distinguish
+	// Shift++/Shift+- from plain +/- (unlike arrow keys, which have a real
+	// modifier protocol — Shift+- just sends "_", already bound to zoom
+	// out), so this uses dedicated [ ] keys instead.
+	fineZoomFactor = 0.9
 )
 
 type mapModel struct {
@@ -196,6 +203,10 @@ func (m mapModel) Update(msg tea.Msg) (mapModel, tea.Cmd) {
 			m.proj = m.proj.Zoom(0.7)
 		case "-", "_":
 			m.proj = m.proj.Zoom(1.4)
+		case "[":
+			m.proj = m.proj.Zoom(fineZoomFactor)
+		case "]":
+			m.proj = m.proj.Zoom(1 / fineZoomFactor)
 		case "left", "h":
 			m.proj = m.proj.Pan(0, -0.2)
 		case "right", "l":
@@ -292,7 +303,7 @@ func (m mapModel) renderMap(s *store.State) string {
 	}
 	const kmPerDegreeLat = 111.0 // rough conversion for a human-readable view-width readout
 	legend := fmt.Sprintf(
-		"%s repeater  %s companion  %s room  %s sensor  %s observer   shown: %d   center: %.2f,%.2f ~%.0fkm   [+/- zoom, arrows pan, shift+arrows nudge, tab select, g fly-to, 0 reset]",
+		"%s repeater  %s companion  %s room  %s sensor  %s observer   shown: %d   center: %.2f,%.2f ~%.0fkm   [+/- zoom, [ ] fine zoom, arrows pan, shift+arrows nudge, tab select, g fly-to, 0 reset]",
 		lipgloss.NewStyle().Foreground(colorRepeater).Render(roleGlyph("repeater")),
 		lipgloss.NewStyle().Foreground(colorCompanion).Render(roleGlyph("companion")),
 		lipgloss.NewStyle().Foreground(colorRoom).Render(roleGlyph("room")),

@@ -104,6 +104,7 @@ Copy the resulting binary to the target machine with `scp` and run it directly �
 
 **Map tab**
 - `+` / `-` — zoom in/out
+- `[` / `]` — fine zoom (a much smaller step, for tuning zoom level the same way `Shift`+arrows fine-tune position)
 - Arrow keys — pan (moves a fraction of the current view; bigger jumps the more zoomed out you are)
 - `Shift` + arrows — nudge by exactly one grid cell regardless of zoom, for fine-tuning a position once you've zoomed in
 - `Tab` / `Shift+Tab` — cycle through the nodes currently on screen; the selected one shows name/role/pubkey/last-seen below the map
