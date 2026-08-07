@@ -21,6 +21,11 @@ var (
 	// 244 matches colorMuted, already proven visible (used for help text),
 	// while still reading as dim relative to the saturated node/UI colors.
 	colorCoastline = lipgloss.Color("244")
+	// colorStale is deliberately brighter than colorCoastline/colorMuted —
+	// a stale node is still a node, not background texture, so it needs to
+	// visually "pop" a little relative to the geo layers even while reading
+	// as dimmer than an active, role-colored node.
+	colorStale = lipgloss.Color("250")
 
 	tabActiveStyle = lipgloss.NewStyle().
 			Bold(true).

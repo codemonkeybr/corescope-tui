@@ -121,6 +121,14 @@ Copy the resulting binary to the target machine with `scp` and run it directly �
 
 Every live packet pulses the observer station that received it. When CoreScope can resolve the packet's actual route — either because it's an `ADVERT` packet (which carries the sending node's own pubkey and exact position directly) or because the server's own hop-disambiguation already resolved the path's hash-prefixed hops to full pubkeys (`resolved_path`) — a marker travels the real route across the map instead of just pulsing in place.
 
+## Map orientation
+
+The map has no tile/image backend, but it's not just dots in blank space either:
+
+- **Coastlines and country/state borders** render as a faint background layer, using an embedded low-resolution (110m) public-domain Natural Earth dataset — no network fetch, no runtime parsing, compiled directly into the binary.
+- **Stale nodes dim** — a node not heard from in the last 30 minutes renders in a muted tone instead of its normal role color, so "active mesh right now" is visually distinct from "known but quiet."
+- **The legend shows the current view's center and approximate width** (`center: 47.68,-64.04 ~7628km`), for absolute orientation independent of whatever nodes happen to be on screen.
+
 ## Project structure
 
 ```

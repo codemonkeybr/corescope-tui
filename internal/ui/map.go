@@ -19,7 +19,15 @@ const (
 	flyToSpanLat  = 6.0 // degrees of latitude shown after jumping to a location
 	maxSearchRows = 12
 	selectedGlyph = "◉"
+	// mapStaleAfter is how long since a node's last advert before its map
+	// marker dims, distinguishing "active mesh right now" from "known but
+	// quiet" at a glance.
+	mapStaleAfter = 30 * time.Minute
 )
+
+func isStale(t time.Time) bool {
+	return !t.IsZero() && time.Since(t) > mapStaleAfter
+}
 
 type mapModel struct {
 	width, height int
@@ -247,6 +255,7 @@ func (m mapModel) renderMap(s *store.State) string {
 	}
 
 	m.drawCoastlines(grid, styleGrid)
+	m.drawBorders(grid, styleGrid)
 
 	var selected *client.Node
 	plotted := 0
@@ -260,13 +269,18 @@ func (m mapModel) renderMap(s *store.State) string {
 		}
 		plotted++
 		glyph := []rune(roleGlyph(n.Role))[0]
-		style := lipgloss.NewStyle().Foreground(roleColor(n.Role))
-		if n.PublicKey == m.selectedPubkey {
+		var style lipgloss.Style
+		switch {
+		case n.PublicKey == m.selectedPubkey:
 			glyph = []rune(selectedGlyph)[0]
-			style = style.Bold(true).Foreground(lipgloss.Color("15"))
+			style = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("15"))
 			selected = &m.nodes[i]
-		} else if s.IsActive(n.PublicKey, flashWindow) || s.IsActive(n.ObserverID, flashWindow) {
-			style = style.Bold(true).Foreground(lipgloss.Color("15"))
+		case s.IsActive(n.PublicKey, flashWindow) || s.IsActive(n.ObserverID, flashWindow):
+			style = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("15"))
+		case isStale(n.LastSeen.Time):
+			style = lipgloss.NewStyle().Foreground(colorStale)
+		default:
+			style = lipgloss.NewStyle().Foreground(roleColor(n.Role))
 		}
 		grid[row][col] = glyph
 		styleGrid[row][col] = style
@@ -286,14 +300,16 @@ func (m mapModel) renderMap(s *store.State) string {
 		}
 		b.WriteRune('\n')
 	}
+	const kmPerDegreeLat = 111.0 // rough conversion for a human-readable view-width readout
 	legend := fmt.Sprintf(
-		"%s repeater  %s companion  %s room  %s sensor  %s observer   shown: %d   [+/- zoom, arrows pan, shift+arrows nudge, tab select, g fly-to, 0 reset]",
+		"%s repeater  %s companion  %s room  %s sensor  %s observer   shown: %d   center: %.2f,%.2f ~%.0fkm   [+/- zoom, arrows pan, shift+arrows nudge, tab select, g fly-to, 0 reset]",
 		lipgloss.NewStyle().Foreground(colorRepeater).Render(roleGlyph("repeater")),
 		lipgloss.NewStyle().Foreground(colorCompanion).Render(roleGlyph("companion")),
 		lipgloss.NewStyle().Foreground(colorRoom).Render(roleGlyph("room")),
 		lipgloss.NewStyle().Foreground(colorSensor).Render(roleGlyph("sensor")),
 		lipgloss.NewStyle().Foreground(colorObserver).Render(roleGlyph("observer")),
 		plotted,
+		m.proj.CenterLat, m.proj.CenterLon, m.proj.SpanLat*kmPerDegreeLat,
 	)
 	b.WriteString(helpStyle.Render(legend))
 	if selected != nil {
