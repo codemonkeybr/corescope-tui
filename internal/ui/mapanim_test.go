@@ -76,3 +76,23 @@ func TestBuildPathPointsAllOffScreen(t *testing.T) {
 		t.Fatal("expected no waypoint to be on screen for a far-away path")
 	}
 }
+
+func TestPayloadTypeColorDistinctAndStable(t *testing.T) {
+	seen := map[string]client.PayloadType{}
+	for _, pt := range payloadTypeOrder {
+		c := payloadTypeColor(pt)
+		if again := payloadTypeColor(pt); again != c {
+			t.Fatalf("payloadTypeColor(%v) not stable across calls: %v vs %v", pt, c, again)
+		}
+		if other, dup := seen[string(c)]; dup {
+			t.Fatalf("payload types %v and %v got the same color %v", other, pt, c)
+		}
+		seen[string(c)] = pt
+	}
+}
+
+func TestPayloadTypeColorFallsBackForUnknownType(t *testing.T) {
+	if payloadTypeColor(client.PayloadType(99)) != colorMuted {
+		t.Fatal("expected unknown payload type to fall back to colorMuted")
+	}
+}

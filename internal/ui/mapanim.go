@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/lucasb-eyer/go-colorful"
 	"github.com/tesso/corescope-tui/internal/client"
 	"github.com/tesso/corescope-tui/internal/store"
 )
@@ -17,8 +18,32 @@ const (
 // mapAnim is one brief animated event: a single point (a plain pulse), or a
 // multi-hop chain of waypoints a travelling ray moves across in order.
 type mapAnim struct {
-	start     time.Time
-	waypoints []client.LatLon
+	start       time.Time
+	waypoints   []client.LatLon
+	payloadType client.PayloadType
+}
+
+// payloadTypeOrder fixes a stable position for each known payload type
+// around a hue wheel (see payloadTypeColor) — order doesn't carry meaning
+// beyond giving every type a distinct, reproducible color.
+var payloadTypeOrder = []client.PayloadType{
+	0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0F,
+}
+
+// payloadTypeColor gives each MeshCore payload type (ADVERT, TXT_MSG, REQ,
+// ...) its own distinct, stable color, evenly spaced around the hue wheel,
+// so a travelling packet's color tells you what *kind* of packet it is at a
+// glance — and, as a side effect, makes simultaneous animations of
+// different types visually distinguishable from each other. Unknown types
+// fall back to a neutral muted tone rather than guessing.
+func payloadTypeColor(pt client.PayloadType) lipgloss.Color {
+	for i, t := range payloadTypeOrder {
+		if t == pt {
+			hue := float64(i) * 360.0 / float64(len(payloadTypeOrder))
+			return lipgloss.Color(colorful.Hsl(hue, 0.7, 0.6).Hex())
+		}
+	}
+	return colorMuted
 }
 
 func (m *mapModel) addAnim(a mapAnim) {
@@ -76,7 +101,7 @@ func (m *mapModel) AnimatePacket(p client.Packet, st *store.State) {
 	if len(waypoints) == 0 {
 		return
 	}
-	m.addAnim(mapAnim{start: time.Now(), waypoints: waypoints})
+	m.addAnim(mapAnim{start: time.Now(), waypoints: waypoints, payloadType: p.PayloadType})
 }
 
 // drawAnims overlays active animations onto an already-plotted node grid,
@@ -85,7 +110,6 @@ func (m *mapModel) AnimatePacket(p client.Packet, st *store.State) {
 // them.
 func (m mapModel) drawAnims(grid [][]rune, styleGrid [][]lipgloss.Style) {
 	now := time.Now()
-	brightStyle := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("15"))
 	dimStyle := lipgloss.NewStyle().Foreground(colorMuted)
 
 	for _, a := range m.anims {
@@ -93,11 +117,12 @@ func (m mapModel) drawAnims(grid [][]rune, styleGrid [][]lipgloss.Style) {
 		if elapsed > animDuration {
 			continue
 		}
+		travelStyle := lipgloss.NewStyle().Bold(true).Foreground(payloadTypeColor(a.payloadType))
 
 		if len(a.waypoints) == 1 {
 			if col, row, ok := m.proj.Project(a.waypoints[0].Lat, a.waypoints[0].Lon); ok && elapsed < pulseDuration {
 				grid[row][col] = '●'
-				styleGrid[row][col] = brightStyle
+				styleGrid[row][col] = travelStyle
 			}
 			continue
 		}
@@ -116,7 +141,7 @@ func (m mapModel) drawAnims(grid [][]rune, styleGrid [][]lipgloss.Style) {
 		idx := int(progress * float64(len(pts)-1))
 		if idx >= 0 && idx < len(pts) && m.inBounds(pts[idx][0], pts[idx][1]) {
 			grid[pts[idx][1]][pts[idx][0]] = '✦'
-			styleGrid[pts[idx][1]][pts[idx][0]] = brightStyle
+			styleGrid[pts[idx][1]][pts[idx][0]] = travelStyle
 		}
 	}
 }

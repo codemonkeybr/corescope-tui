@@ -122,6 +122,8 @@ Copy the resulting binary to the target machine with `scp` and run it directly �
 
 Every live packet pulses the observer station that received it. When CoreScope can resolve the packet's actual route — either because it's an `ADVERT` packet (which carries the sending node's own pubkey and exact position directly) or because the server's own hop-disambiguation already resolved the path's hash-prefixed hops to full pubkeys (`resolved_path`) — a marker travels the real route across the map instead of just pulsing in place.
 
+The travelling marker is colored by payload type (ADVERT, TXT_MSG, REQ, GRP_TXT, ...), each given its own stable color spaced evenly around the hue wheel — so at a glance you can tell what *kind* of packet is moving, and simultaneous animations of different types are visually distinguishable from each other rather than all looking identical.
+
 ## Map orientation
 
 The map has no tile/image backend, but it's not just dots in blank space either:
