@@ -2,7 +2,7 @@ package ui
 
 import (
 	"fmt"
-	"sort"
+	"strings"
 	"time"
 
 	"github.com/charmbracelet/bubbles/table"
@@ -14,10 +14,31 @@ import (
 
 var roleFilters = []string{"all", "repeater", "companion", "room", "sensor", "observer"}
 
+func nodeSortSpecs() []sortSpec[client.Node] {
+	return []sortSpec[client.Node]{
+		{label: "Last Seen", defaultDesc: true, less: func(a, b client.Node) bool {
+			return a.LastSeen.Time.Before(b.LastSeen.Time)
+		}},
+		{label: "First Seen", defaultDesc: true, less: func(a, b client.Node) bool {
+			return a.FirstSeen.Time.Before(b.FirstSeen.Time)
+		}},
+		{label: "Adverts", defaultDesc: true, less: func(a, b client.Node) bool {
+			return a.AdvertCount < b.AdvertCount
+		}},
+		{label: "Name", less: func(a, b client.Node) bool {
+			return strings.ToLower(a.Name) < strings.ToLower(b.Name)
+		}},
+		{label: "Role", less: func(a, b client.Node) bool {
+			return a.Role < b.Role
+		}},
+	}
+}
+
 type nodesModel struct {
 	tbl        table.Model
 	nodes      []client.Node // rows currently backing the table, same order
 	roleFilter int
+	sortBy     sortState[client.Node]
 }
 
 func newNodesModel() nodesModel {
@@ -32,7 +53,7 @@ func newNodesModel() nodesModel {
 		table.WithColumns(cols),
 		table.WithFocused(true),
 	)
-	return nodesModel{tbl: t}
+	return nodesModel{tbl: t, sortBy: newSortState(nodeSortSpecs())}
 }
 
 func (m *nodesModel) SetSize(w, h int) {
@@ -42,7 +63,6 @@ func (m *nodesModel) SetSize(w, h int) {
 
 func (m *nodesModel) Refresh(s *store.State) {
 	all := s.Nodes()
-	sort.Slice(all, func(i, j int) bool { return all[i].LastSeen.After(all[j].LastSeen.Time) })
 
 	filter := roleFilters[m.roleFilter]
 	filtered := all[:0:0]
@@ -51,6 +71,7 @@ func (m *nodesModel) Refresh(s *store.State) {
 			filtered = append(filtered, n)
 		}
 	}
+	m.sortBy.Sort(filtered)
 	m.nodes = filtered
 
 	rows := make([]table.Row, 0, len(filtered))
@@ -73,8 +94,15 @@ func (m *nodesModel) Refresh(s *store.State) {
 func (m nodesModel) Update(msg tea.Msg) (nodesModel, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.KeyMsg:
-		if msg.String() == "f" {
+		switch msg.String() {
+		case "f":
 			m.roleFilter = (m.roleFilter + 1) % len(roleFilters)
+			return m, nil
+		case "s":
+			m.sortBy.Cycle()
+			return m, nil
+		case "S":
+			m.sortBy.ToggleDirection()
 			return m, nil
 		}
 	}
@@ -84,7 +112,7 @@ func (m nodesModel) Update(msg tea.Msg) (nodesModel, tea.Cmd) {
 }
 
 func (m nodesModel) View() string {
-	hint := helpStyle.Render(fmt.Sprintf("filter: %s  [f to cycle, ↑/↓ to select]", roleFilters[m.roleFilter]))
+	hint := helpStyle.Render(fmt.Sprintf("filter: %s  sort: %s  [f filter, s/S sort, ↑/↓ select]", roleFilters[m.roleFilter], m.sortBy.Label()))
 	detail := ""
 	if idx := m.tbl.Cursor(); idx >= 0 && idx < len(m.nodes) {
 		n := m.nodes[idx]

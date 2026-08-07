@@ -3,14 +3,43 @@ package ui
 import (
 	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/charmbracelet/bubbles/table"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/tesso/corescope-tui/internal/client"
 	"github.com/tesso/corescope-tui/internal/store"
 )
 
+func observerSortSpecs() []sortSpec[client.Observer] {
+	return []sortSpec[client.Observer]{
+		{label: "Packets", defaultDesc: true, less: func(a, b client.Observer) bool {
+			return a.PacketCount < b.PacketCount
+		}},
+		{label: "Last Seen", defaultDesc: true, less: func(a, b client.Observer) bool {
+			return a.LastSeen.Time.Before(b.LastSeen.Time)
+		}},
+		{label: "Name", less: func(a, b client.Observer) bool {
+			return strings.ToLower(a.Name) < strings.ToLower(b.Name)
+		}},
+		{label: "IATA", less: func(a, b client.Observer) bool {
+			return a.IATA < b.IATA
+		}},
+	}
+}
+
 type observersModel struct {
-	tbl table.Model
+	tbl       table.Model
+	observers []client.Observer
+	sortBy    sortState[client.Observer]
+
+	// iataFilters is rebuilt from whatever IATA codes are actually present
+	// each Refresh (unlike node roles, observer regions aren't a fixed
+	// enum known in advance). iataFilter is stored as the selected value
+	// rather than an index so the selection survives the option list being
+	// rebuilt around it between refreshes.
+	iataFilters []string
+	iataFilter  string
 }
 
 func newObserversModel() observersModel {
@@ -25,20 +54,42 @@ func newObserversModel() observersModel {
 		table.WithColumns(cols),
 		table.WithFocused(true),
 	)
-	return observersModel{tbl: t}
+	return observersModel{tbl: t, sortBy: newSortState(observerSortSpecs()), iataFilter: "all"}
 }
 
 func (m *observersModel) SetSize(w, h int) {
 	m.tbl.SetWidth(w)
-	m.tbl.SetHeight(h)
+	m.tbl.SetHeight(h - 1) // reserve a line for the filter/help hint
 }
 
 func (m *observersModel) Refresh(s *store.State) {
-	obs := s.Observers()
-	sort.Slice(obs, func(i, j int) bool { return obs[i].PacketCount > obs[j].PacketCount })
+	all := s.Observers()
 
-	rows := make([]table.Row, 0, len(obs))
-	for _, o := range obs {
+	seen := map[string]struct{}{}
+	var codes []string
+	for _, o := range all {
+		if o.IATA == "" {
+			continue
+		}
+		if _, ok := seen[o.IATA]; !ok {
+			seen[o.IATA] = struct{}{}
+			codes = append(codes, o.IATA)
+		}
+	}
+	sort.Strings(codes)
+	m.iataFilters = append([]string{"all"}, codes...)
+
+	filtered := all[:0:0]
+	for _, o := range all {
+		if m.iataFilter == "all" || o.IATA == m.iataFilter {
+			filtered = append(filtered, o)
+		}
+	}
+	m.sortBy.Sort(filtered)
+	m.observers = filtered
+
+	rows := make([]table.Row, 0, len(filtered))
+	for _, o := range filtered {
 		name := o.Name
 		if name == "" {
 			name = o.ID
@@ -54,12 +105,45 @@ func (m *observersModel) Refresh(s *store.State) {
 	m.tbl.SetRows(rows)
 }
 
+// cycleIATAFilter advances to the next value in the current option list,
+// finding the current selection's position fresh each time rather than
+// tracking an index, so a filter list that's changed since the last
+// keypress doesn't jump somewhere unexpected.
+func (m *observersModel) cycleIATAFilter() {
+	if len(m.iataFilters) == 0 {
+		return
+	}
+	idx := 0
+	for i, v := range m.iataFilters {
+		if v == m.iataFilter {
+			idx = i
+			break
+		}
+	}
+	m.iataFilter = m.iataFilters[(idx+1)%len(m.iataFilters)]
+}
+
 func (m observersModel) Update(msg tea.Msg) (observersModel, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.KeyMsg:
+		switch msg.String() {
+		case "f":
+			m.cycleIATAFilter()
+			return m, nil
+		case "s":
+			m.sortBy.Cycle()
+			return m, nil
+		case "S":
+			m.sortBy.ToggleDirection()
+			return m, nil
+		}
+	}
 	var cmd tea.Cmd
 	m.tbl, cmd = m.tbl.Update(msg)
 	return m, cmd
 }
 
 func (m observersModel) View() string {
-	return m.tbl.View()
+	hint := helpStyle.Render(fmt.Sprintf("filter: %s  sort: %s  [f filter, s/S sort, ↑/↓ select]", m.iataFilter, m.sortBy.Label()))
+	return m.tbl.View() + "\n" + hint
 }
