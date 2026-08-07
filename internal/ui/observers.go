@@ -102,7 +102,7 @@ func (m *observersModel) applyFilterSort() {
 
 	rows := make([]table.Row, 0, len(filtered))
 	for _, o := range filtered {
-		name := o.Name
+		name := safeName(o.Name)
 		if name == "" {
 			name = o.ID
 		}

@@ -85,7 +85,7 @@ func (m *nodesModel) applyFilterSort() {
 
 	rows := make([]table.Row, 0, len(filtered))
 	for _, n := range filtered {
-		name := n.Name
+		name := safeName(n.Name)
 		if name == "" {
 			name = "(unnamed)"
 		}
