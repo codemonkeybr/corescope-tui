@@ -2,7 +2,9 @@ package ui
 
 import (
 	"testing"
+	"time"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/tesso/corescope-tui/internal/client"
 	"github.com/tesso/corescope-tui/internal/store"
 )
@@ -80,6 +82,52 @@ func TestObserversIATAFilterSurvivesOptionListChange(t *testing.T) {
 	m.cycleIATAFilter()
 	if m.iataFilter == "SFO" {
 		t.Fatal("expected cycling away from a stale filter value")
+	}
+}
+
+// TestObserversFilterAndSortApplyImmediatelyOnKeypress guards against a
+// real bug: pressing f/s/S only updated the filter/sort *state*, and row
+// rebuilding only happened inside Refresh() — which key presses don't call.
+// The result was that the hint label changed instantly but the table
+// itself didn't visibly update until the next background data poll (up to
+// 30s later). This drives the model exactly the way bubbletea would (via
+// Update with a real tea.KeyMsg, no direct method calls, no intervening
+// Refresh) to confirm the fix takes effect the same render cycle.
+func TestObserversFilterAndSortApplyImmediatelyOnKeypress(t *testing.T) {
+	s := store.NewState(10)
+	s.SetObservers([]client.Observer{
+		{ID: "1", Name: "Alpha", IATA: "SFO", PacketCount: 5, LastSeen: client.Time{Time: time.Now()}},
+		{ID: "2", Name: "Beta", IATA: "YOW", PacketCount: 10, LastSeen: client.Time{Time: time.Now().Add(-time.Hour)}},
+	})
+
+	m := newObserversModel()
+	m.SetSize(80, 24)
+	m.Refresh(s)
+	if len(m.observers) != 2 {
+		t.Fatalf("expected 2 observers before filtering, got %d", len(m.observers))
+	}
+
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("f")})
+	if len(m.observers) != 1 || m.observers[0].IATA != "SFO" {
+		t.Fatalf("expected filtering to SFO to apply immediately from the keypress alone, got %+v", m.observers)
+	}
+
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("f")})
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("f")}) // SFO -> YOW -> all
+	if len(m.observers) != 2 {
+		t.Fatalf("expected cycling back to 'all' to restore both observers immediately, got %d", len(m.observers))
+	}
+
+	// Sort correctness itself is covered by sort_test.go; what matters here
+	// is just that pressing 's' rebuilds the table from the keypress alone.
+	before := m.tbl.Rows()
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("s")})
+	after := m.tbl.Rows()
+	if len(after) != 2 {
+		t.Fatalf("expected 2 rows after cycling sort, got %d", len(after))
+	}
+	if before[0][0] == after[0][0] && before[1][0] == after[1][0] {
+		t.Fatalf("expected cycling sort (Packets -> Last Seen) to change row order immediately, got same order %v", after)
 	}
 }
 

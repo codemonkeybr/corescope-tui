@@ -29,9 +29,10 @@ func observerSortSpecs() []sortSpec[client.Observer] {
 }
 
 type observersModel struct {
-	tbl       table.Model
-	observers []client.Observer
-	sortBy    sortState[client.Observer]
+	tbl          table.Model
+	allObservers []client.Observer // full set from the last Refresh, before filter/sort
+	observers    []client.Observer
+	sortBy       sortState[client.Observer]
 
 	// iataFilters is rebuilt from whatever IATA codes are actually present
 	// each Refresh (unlike node roles, observer regions aren't a fixed
@@ -63,11 +64,11 @@ func (m *observersModel) SetSize(w, h int) {
 }
 
 func (m *observersModel) Refresh(s *store.State) {
-	all := s.Observers()
+	m.allObservers = s.Observers()
 
 	seen := map[string]struct{}{}
 	var codes []string
-	for _, o := range all {
+	for _, o := range m.allObservers {
 		if o.IATA == "" {
 			continue
 		}
@@ -79,8 +80,19 @@ func (m *observersModel) Refresh(s *store.State) {
 	sort.Strings(codes)
 	m.iataFilters = append([]string{"all"}, codes...)
 
-	filtered := all[:0:0]
-	for _, o := range all {
+	m.applyFilterSort()
+}
+
+// applyFilterSort rebuilds the visible rows from the already-cached
+// allObservers using the current filter/sort settings — called both when
+// fresh data arrives (Refresh) and immediately on every filter/sort
+// keypress (Update), so toggling f/s/S doesn't wait for the next REST poll
+// (up to 30s later) to take visible effect. Unlike the IATA option list
+// itself (only meaningful to rebuild from fresh server data), this is safe
+// to re-run purely from cached data.
+func (m *observersModel) applyFilterSort() {
+	filtered := m.allObservers[:0:0]
+	for _, o := range m.allObservers {
 		if m.iataFilter == "all" || o.IATA == m.iataFilter {
 			filtered = append(filtered, o)
 		}
@@ -129,12 +141,15 @@ func (m observersModel) Update(msg tea.Msg) (observersModel, tea.Cmd) {
 		switch msg.String() {
 		case "f":
 			m.cycleIATAFilter()
+			m.applyFilterSort()
 			return m, nil
 		case "s":
 			m.sortBy.Cycle()
+			m.applyFilterSort()
 			return m, nil
 		case "S":
 			m.sortBy.ToggleDirection()
+			m.applyFilterSort()
 			return m, nil
 		}
 	}

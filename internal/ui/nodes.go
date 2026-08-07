@@ -36,6 +36,7 @@ func nodeSortSpecs() []sortSpec[client.Node] {
 
 type nodesModel struct {
 	tbl        table.Model
+	allNodes   []client.Node // full set from the last Refresh, before filter/sort
 	nodes      []client.Node // rows currently backing the table, same order
 	roleFilter int
 	sortBy     sortState[client.Node]
@@ -62,11 +63,19 @@ func (m *nodesModel) SetSize(w, h int) {
 }
 
 func (m *nodesModel) Refresh(s *store.State) {
-	all := s.Nodes()
+	m.allNodes = s.Nodes()
+	m.applyFilterSort()
+}
 
+// applyFilterSort rebuilds the visible rows from the already-cached
+// allNodes using the current filter/sort settings — called both when fresh
+// data arrives (Refresh) and immediately on every filter/sort keypress
+// (Update), so toggling f/s/S doesn't wait for the next REST poll (up to
+// 30s later) to take visible effect.
+func (m *nodesModel) applyFilterSort() {
 	filter := roleFilters[m.roleFilter]
-	filtered := all[:0:0]
-	for _, n := range all {
+	filtered := m.allNodes[:0:0]
+	for _, n := range m.allNodes {
 		if filter == "all" || n.Role == filter {
 			filtered = append(filtered, n)
 		}
@@ -97,12 +106,15 @@ func (m nodesModel) Update(msg tea.Msg) (nodesModel, tea.Cmd) {
 		switch msg.String() {
 		case "f":
 			m.roleFilter = (m.roleFilter + 1) % len(roleFilters)
+			m.applyFilterSort()
 			return m, nil
 		case "s":
 			m.sortBy.Cycle()
+			m.applyFilterSort()
 			return m, nil
 		case "S":
 			m.sortBy.ToggleDirection()
+			m.applyFilterSort()
 			return m, nil
 		}
 	}
